@@ -1,0 +1,11 @@
+# Ajuste SOLO para el ambiente QA del pipeline.
+# Hace que el frontend llame a la API por host.docker.internal, así el
+# navegador de Selenium (que corre dentro de un contenedor) también llega a ella.
+#
+# Uso (desde la carpeta CodigoFuenteB):
+#   docker compose -f docker-compose.yml -f qa/docker-compose.qa.yml up -d --build
+services:
+  cuidarteplus-frontend-ev:
+    build:
+      args:
+        VITE_API_URL: "http://host.docker.internal:${PORT_BACKEND:-4444}"

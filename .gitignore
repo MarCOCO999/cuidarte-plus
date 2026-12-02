@@ -1,0 +1,17 @@
+BACKEND/node_modules
+FRONTEND/node_modules
+
+# Secretos (JWT_SECRET, DATABASE_URL)
+.env
+**/.env
+
+# Archivos subidos por usuarios
+BACKEND/uploads/*
+
+# Documentos de la entrega (no se versionan)
+*.docx
+*.pptx
+
+# Temporales de Word y del sistema
+~$*
+*.tmp
