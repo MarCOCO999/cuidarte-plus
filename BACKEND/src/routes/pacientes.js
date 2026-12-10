@@ -5,8 +5,9 @@ const validate = require("../middleware/validate");
 const delayMiddleware = require("../middleware/delay");
 const { pacienteSchema, updatePacienteSchema } = require("../validations/pacientes");
 const { normalizeRut } = require("../utils/rut");
+const { checkRole } = require("../middleware/auth");
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || "inseguro";
+const { JWT_SECRET } = require("../config");
 
 function getUserFromAuthHeader(req) {
   const auth = req.headers.authorization || "";
@@ -245,24 +246,42 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// Buscar paciente por RUT (público para pacientes)
-router.get("/buscar/rut/:rut", async (req, res) => {
+// Buscar paciente por RUT.
+// Corrección SEG-AUT-01 / INC-03: exige token; médico y admin buscan cualquier RUT
+// (RF-2.2, RB-3); un paciente solo puede consultar su propia ficha (RB-1).
+// Cada acceso queda en auditoría (Ley 20.584).
+router.get("/buscar/rut/:rut", checkRole(["medico", "admin", "paciente"]), async (req, res) => {
   try {
-    const { rut } = req.params;
-    const normalizedRut = normalizeRut(rut);
-    
+    const { authUser, userRoles } = req;
+    const normalizedRut = normalizeRut(req.params.rut);
+    const esPersonalSalud = userRoles.includes("medico") || userRoles.includes("admin");
+
     const result = await pool.query(
-      `SELECT p.*, u.nombre_usuario 
+      `SELECT p.*, u.nombre_usuario
        FROM pacientes p
        LEFT JOIN usuarios u ON u.id = p.usuario_id
        WHERE p.rut = $1`,
       [normalizedRut]
     );
 
-    if (result.rows.length === 0)
+    const paciente = result.rows[0];
+    // Para un paciente, un RUT ajeno responde 403 exista o no (evita enumerar RUT).
+    if (!esPersonalSalud && (!paciente || Number(paciente.usuario_id) !== Number(authUser.usuarioId))) {
+      return res.status(403).json({
+        error: "No autorizado",
+        glosa: "Solo puede consultar sus propios datos",
+      });
+    }
+
+    if (!paciente)
       return res.status(404).json({ error: "No encontrado" });
 
-    res.json(result.rows[0]);
+    await pool.query(
+      "INSERT INTO auditoria (usuario_id, accion) VALUES ($1, $2)",
+      [authUser.usuarioId, `PACIENTES_CONSULTAR_RUT: consultó ficha del paciente ID ${paciente.id}`]
+    );
+
+    res.json(paciente);
   } catch (err) {
     console.error(err);
     res.status(500).json({

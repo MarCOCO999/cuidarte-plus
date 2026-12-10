@@ -40,7 +40,9 @@ app.get("/openapi.json", (req, res) => {
   res.json(openapi);
 });
 
-app.use("/files/documentos", express.static(uploadsDir));
+// Eliminado: app.use("/files/documentos", express.static(uploadsDir));
+// Servía archivos clínicos sin autenticación. Los documentos se descargan solo
+// por GET /documentos/:id, que valida token y propiedad (RF-4.2, RB-1).
 
 app.get("/", (req, res) => {
   res.json({ name: "cuidarteplus", status: "ok" });

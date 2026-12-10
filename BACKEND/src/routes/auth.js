@@ -5,7 +5,8 @@ const validate = require("../middleware/validate");
 const { loginSchema, registerSchema } = require("../validations/auth");
 const { normalizeRut } = require("../utils/rut");
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || "inseguro";
+const bcrypt = require("bcryptjs");
+const { JWT_SECRET, BCRYPT_COST } = require("../config");
 
 router.post("/login", validate(loginSchema), async (req, res) => {
   const { nombre_usuario, password } = req.body;
@@ -18,8 +19,21 @@ router.post("/login", validate(loginSchema), async (req, res) => {
       return res.status(401).json({ error: "Credenciales inválidas" });
     }
     const user = result.rows[0];
-    if (user.contrasena !== password) {
+    // Corrección INC-01: las contraseñas se verifican contra un hash bcrypt.
+    // Migración transparente: si la cuenta aún tiene la contraseña en texto plano
+    // (datos heredados del dump), se valida una última vez y se reemplaza por su hash.
+    const esHash = /^\$2[aby]\$\d{2}\$/.test(user.contrasena);
+    const valida = esHash
+      ? await bcrypt.compare(password, user.contrasena)
+      : user.contrasena === password;
+    if (!valida) {
       return res.status(401).json({ error: "Credenciales inválidas" });
+    }
+    if (!esHash) {
+      await pool.query("UPDATE usuarios SET contrasena = $1 WHERE id = $2", [
+        await bcrypt.hash(password, BCRYPT_COST),
+        user.id,
+      ]);
     }
 
     // Obtener roles del usuario
@@ -108,7 +122,7 @@ router.post("/registro", validate(registerSchema), async (req, res) => {
     // Crear usuario
     const userResult = await pool.query(
       "INSERT INTO usuarios (nombre_usuario, contrasena, correo) VALUES ($1, $2, $3) RETURNING id, nombre_usuario, correo, created_at",
-      [nombre_usuario, password, correo]
+      [nombre_usuario, await bcrypt.hash(password, BCRYPT_COST), correo]
     );
     const user = userResult.rows[0];
 

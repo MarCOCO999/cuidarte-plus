@@ -3,9 +3,12 @@ const { pool } = require("../db");
 const jwt = require("jsonwebtoken");
 const validate = require("../middleware/validate");
 const { createUserSchema, updateUserSchema } = require("../validations/users");
+const bcrypt = require("bcryptjs");
+const { checkRole } = require("../middleware/auth");
+const { BCRYPT_COST } = require("../config");
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || "inseguro";
+const { JWT_SECRET } = require("../config");
 
 function getUserFromAuthHeader(req) {
   const auth = req.headers.authorization || "";
@@ -20,21 +23,19 @@ function getUserFromAuthHeader(req) {
   }
 }
 
-router.post("/", validate(createUserSchema), async (req, res) => {
+// Crear usuario con rol: solo administrador (RF-2.7).
+// Corrección SEG-AUT-03 / INC-04: antes cualquier usuario autenticado (incluso un
+// paciente) podía crear cuentas con rol_id = 1 (administrador).
+router.post("/", checkRole(["admin"]), validate(createUserSchema), async (req, res) => {
   const { nombre_usuario, contrasena_hash, correo, rol_id } = req.body;
   try {
-    const authUser = getUserFromAuthHeader(req);
-    if (!authUser) {
-      return res.status(401).json({
-        error: "No autorizado",
-        glosa: "Token inválido",
-      });
-    }
+    const authUser = req.authUser;
 
-    // Crear usuario
+    // Crear usuario (contraseña con bcrypt, INC-01)
+    const hash = await bcrypt.hash(contrasena_hash, BCRYPT_COST);
     const result = await pool.query(
       "INSERT INTO usuarios (nombre_usuario, contrasena, correo) VALUES ($1, $2, $3) RETURNING id, nombre_usuario, correo, created_at",
-      [nombre_usuario, contrasena_hash, correo]
+      [nombre_usuario, hash, correo]
     );
     const newUser = result.rows[0];
 
@@ -364,7 +365,7 @@ async function updateUsuarioEmpresa(
     }
     if (contrasena_hash !== undefined) {
       updateFields.push(`contrasena=$${paramIndex++}`);
-      updateValues.push(contrasena_hash);
+      updateValues.push(await bcrypt.hash(contrasena_hash, BCRYPT_COST));
     }
     if (correo !== undefined) {
       updateFields.push(`correo=$${paramIndex++}`);
@@ -480,11 +481,18 @@ async function updateUsuarioSistemaMedico(
       });
     }
 
-    // Si no es admin o médico, no puede cambiar roles de otros usuarios
-    if (rol_id !== undefined && !isAdminOrMedico) {
+    // Solo un administrador puede asignar roles (RF-2.7). Corrección de escalamiento
+    // de privilegios: antes un médico podía cambiar su propio rol a administrador.
+    if (rol_id !== undefined && !isAdmin) {
       return res.status(403).json({
         error: "No autorizado",
-        glosa: "No tiene permisos para cambiar roles",
+        glosa: "Solo un administrador puede cambiar roles",
+      });
+    }
+    if (rol_id !== undefined && Number(authUser.usuarioId) === Number(req.params.id)) {
+      return res.status(400).json({
+        error: "No se puede cambiar el rol",
+        glosa: "No puedes cambiar tu propio rol",
       });
     }
 
@@ -499,7 +507,7 @@ async function updateUsuarioSistemaMedico(
     }
     if (contrasena_hash !== undefined) {
       updateFields.push(`contrasena=$${paramIndex++}`);
-      updateValues.push(contrasena_hash);
+      updateValues.push(await bcrypt.hash(contrasena_hash, BCRYPT_COST));
     }
     if (correo !== undefined) {
       updateFields.push(`correo=$${paramIndex++}`);
@@ -519,7 +527,7 @@ async function updateUsuarioSistemaMedico(
     }
 
     // Actualizar rol si se proporciona y tiene permisos
-    if (rol_id !== undefined && isAdminOrMedico) {
+    if (rol_id !== undefined && isAdmin) {
       // Eliminar roles existentes
       await pool.query(`DELETE FROM usuario_roles WHERE usuario_id = $1`, [
         req.params.id,
@@ -568,20 +576,29 @@ async function updateUsuarioSistemaMedico(
   }
 }
 
-router.delete("/:id", async (req, res) => {
+// Eliminar usuario: solo administrador (RF-2.8).
+// Corrección SEG-AUT-02 / INC-02: antes no exigía token y cualquiera podía borrar usuarios.
+router.delete("/:id", checkRole(["admin"]), async (req, res) => {
   try {
+    const authUser = req.authUser;
+    if (Number(authUser.usuarioId) === Number(req.params.id)) {
+      return res.status(400).json({
+        error: "No se puede eliminar",
+        glosa: "No puedes eliminar tu propia cuenta",
+      });
+    }
+
     const result = await pool.query(
-      "DELETE FROM usuarios WHERE id=$1 RETURNING *",
+      "DELETE FROM usuarios WHERE id=$1 RETURNING id",
       [req.params.id]
     );
     if (result.rows.length === 0)
       return res.status(404).json({ error: "No encontrado" });
 
-    const authUser = getUserFromAuthHeader(req);
     await pool.query(
       "INSERT INTO auditoria (usuario_id, accion) VALUES ($1, $2)",
       [
-        authUser?.nombreUsuario || null,
+        authUser.usuarioId,
         `USUARIOS_ELIMINAR: eliminó usuario ID ${req.params.id}`,
       ]
     );
@@ -589,10 +606,7 @@ router.delete("/:id", async (req, res) => {
     res.json({ deleted: true });
   } catch (err) {
     console.error(err);
-    res.status(500).json({
-      error: "Error al eliminar usuario",
-      glosa: err.message || err.toString(),
-    });
+    res.status(500).json({ error: "Error al eliminar usuario" });
   }
 });
 

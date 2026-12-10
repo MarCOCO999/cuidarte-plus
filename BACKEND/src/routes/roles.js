@@ -1,28 +1,17 @@
 const express = require('express');
 const { pool } = require('../db');
-const jwt = require('jsonwebtoken');
+const { checkRole, verifyToken } = require('../middleware/auth');
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'inseguro';
+// Corrección SEG-AUT-02: la gestión de roles exige token y rol administrador (RB-2).
 
-function getUserFromAuthHeader(req) {
-  const auth = req.headers.authorization || '';
-  if (!auth.startsWith('Bearer ')) return null;
-  try {
-    const token = auth.substring(7);
-    return jwt.verify(token, JWT_SECRET);
-  } catch {
-    return null;
-  }
-}
-
-router.post('/', async (req, res) => {
+router.post('/', checkRole(['admin']), async (req, res) => {
   const { nombre } = req.body;
   try {
     const result = await pool.query('INSERT INTO roles (nombre) VALUES ($1) RETURNING *', [nombre]);
 
-    const authUser = getUserFromAuthHeader(req);
+    const authUser = req.authUser;
     await pool.query('INSERT INTO auditoria (usuario_id, accion) VALUES ($1, $2)', [
-      authUser?.nombreUsuario || null,
+      authUser.usuarioId,
       `ROLES_CREAR: creó rol ${nombre}`,
     ]);
 
@@ -33,7 +22,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.get('/', async (req, res) => {
+router.get('/', verifyToken, async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM roles ORDER BY id DESC');
     res.json(result.rows);
@@ -43,7 +32,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.get('/:id', async (req, res) => {
+router.get('/:id', verifyToken, async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM roles WHERE id=$1', [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'No encontrado' });
@@ -54,15 +43,15 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', checkRole(['admin']), async (req, res) => {
   const { nombre } = req.body;
   try {
     const result = await pool.query('UPDATE roles SET nombre=$1 WHERE id=$2 RETURNING *', [nombre, req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'No encontrado' });
 
-    const authUser = getUserFromAuthHeader(req);
+    const authUser = req.authUser;
     await pool.query('INSERT INTO auditoria (usuario_id, accion) VALUES ($1, $2)', [
-      authUser?.nombreUsuario || null,
+      authUser.usuarioId,
       `ROLES_ACTUALIZAR: actualizó rol ID ${req.params.id}`,
     ]);
 
@@ -73,14 +62,14 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', checkRole(['admin']), async (req, res) => {
   try {
     const result = await pool.query('DELETE FROM roles WHERE id=$1 RETURNING *', [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'No encontrado' });
 
-    const authUser = getUserFromAuthHeader(req);
+    const authUser = req.authUser;
     await pool.query('INSERT INTO auditoria (usuario_id, accion) VALUES ($1, $2)', [
-      authUser?.nombreUsuario || null,
+      authUser.usuarioId,
       `ROLES_ELIMINAR: eliminó rol ID ${req.params.id}`,
     ]);
 

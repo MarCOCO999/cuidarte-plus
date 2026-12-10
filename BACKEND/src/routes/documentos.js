@@ -4,7 +4,7 @@ const { pool } = require("../db");
 const jwt = require("jsonwebtoken");
 const delayMiddleware = require("../middleware/delay");
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || "inseguro";
+const { JWT_SECRET } = require("../config");
 
 // Configurar multer para almacenar en memoria
 const upload = multer({
@@ -149,7 +149,7 @@ router.get("/examen/:examen_id", async (req, res) => {
         [req.params.examen_id]
       );
       if (examenResult.rows.length === 0 || 
-          examenResult.rows[0].usuario_id !== authUser.usuarioId) {
+          Number(examenResult.rows[0].usuario_id) !== Number(authUser.usuarioId)) {
         return res.status(403).json({
           error: "No autorizado",
           glosa: "Solo puede ver sus propios documentos",
@@ -220,7 +220,8 @@ router.get("/:id", async (req, res) => {
 
     // Si es paciente, verificar que el documento sea suyo
     if (userRoles.includes("paciente")) {
-      if (documento.usuario_id !== authUser.usuarioId) {
+      // pg devuelve BIGINT como texto: se comparan como número (antes el paciente recibía 403 con sus propios documentos).
+      if (Number(documento.usuario_id) !== Number(authUser.usuarioId)) {
         return res.status(403).json({
           error: "No autorizado",
           glosa: "Solo puede ver sus propios documentos",
