@@ -14,9 +14,9 @@ import requests
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 
-FRONT_URL = os.getenv("FRONT_URL", "http://localhost:3333").rstrip("/")
-API_URL = os.getenv("API_URL", "http://localhost:4444").rstrip("/")
-SELENIUM_REMOTE = os.getenv("SELENIUM_REMOTE", "")
+FRONT_URL = os.getenv("FRONT_URL", "http://localhost:3333").strip().rstrip("/")
+API_URL = os.getenv("API_URL", "http://localhost:4444").strip().rstrip("/")
+SELENIUM_REMOTE = os.getenv("SELENIUM_REMOTE", "").strip()
 HEADLESS = os.getenv("HEADLESS", "0") == "1"
 
 EVIDENCIA_DIR = os.path.join(os.path.dirname(__file__), "reports", "evidencias")
