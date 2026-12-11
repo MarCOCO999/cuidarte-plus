@@ -15,3 +15,8 @@ BACKEND/uploads/*
 # Temporales de Word y del sistema
 ~$*
 *.tmp
+
+# Documentos de apoyo del informe y la presentación (solo locales)
+qa/docs/apoyo_informe_EFT.md
+qa/docs/borrador_apartados_1_2_8.md
+qa/docs/guion_presentacion_EFT.md
