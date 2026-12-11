@@ -16,6 +16,9 @@ COPY uploads/ ./uploads/
 # Crear directorio para uploads si no existe
 RUN mkdir -p uploads/contracts
 
+# bcrypt nativo usa el pool de hilos de libuv (4 por defecto): se amplía para atender más logins en paralelo
+ENV UV_THREADPOOL_SIZE=8
+
 # Exponer puerto
 EXPOSE 3000
 

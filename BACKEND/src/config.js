@@ -22,4 +22,7 @@ module.exports = {
   JWT_SECRET,
   DATABASE_URL: requerido("DATABASE_URL"),
   BCRYPT_COST: 12,
+  // Límite de intentos fallidos de login por IP + nombre de usuario (OWASP A07).
+  LOGIN_MAX_FALLIDOS: Number(process.env.LOGIN_MAX_FALLIDOS || 5),
+  LOGIN_VENTANA_MIN: Number(process.env.LOGIN_VENTANA_MIN || 15),
 };

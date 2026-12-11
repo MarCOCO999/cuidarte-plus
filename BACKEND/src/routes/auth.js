@@ -5,10 +5,11 @@ const validate = require("../middleware/validate");
 const { loginSchema, registerSchema } = require("../validations/auth");
 const { normalizeRut } = require("../utils/rut");
 const router = express.Router();
-const bcrypt = require("bcryptjs");
+const bcrypt = require("bcrypt"); // nativo: calcula en el pool de hilos de libuv sin bloquear el event loop
 const { JWT_SECRET, BCRYPT_COST } = require("../config");
+const { verificarBloqueo, registrarFallo, registrarExito } = require("../middleware/loginLimiter");
 
-router.post("/login", validate(loginSchema), async (req, res) => {
+router.post("/login", verificarBloqueo, validate(loginSchema), async (req, res) => {
   const { nombre_usuario, password } = req.body;
   try {
     const result = await pool.query(
@@ -16,6 +17,7 @@ router.post("/login", validate(loginSchema), async (req, res) => {
       [nombre_usuario]
     );
     if (result.rows.length === 0) {
+      registrarFallo(req);
       return res.status(401).json({ error: "Credenciales inválidas" });
     }
     const user = result.rows[0];
@@ -27,8 +29,10 @@ router.post("/login", validate(loginSchema), async (req, res) => {
       ? await bcrypt.compare(password, user.contrasena)
       : user.contrasena === password;
     if (!valida) {
+      registrarFallo(req);
       return res.status(401).json({ error: "Credenciales inválidas" });
     }
+    registrarExito(req);
     if (!esHash) {
       await pool.query("UPDATE usuarios SET contrasena = $1 WHERE id = $2", [
         await bcrypt.hash(password, BCRYPT_COST),

@@ -3,7 +3,7 @@ const { pool } = require("../db");
 const jwt = require("jsonwebtoken");
 const validate = require("../middleware/validate");
 const { createUserSchema, updateUserSchema } = require("../validations/users");
-const bcrypt = require("bcryptjs");
+const bcrypt = require("bcrypt"); // nativo: calcula en el pool de hilos de libuv sin bloquear el event loop
 const { checkRole } = require("../middleware/auth");
 const { BCRYPT_COST } = require("../config");
 

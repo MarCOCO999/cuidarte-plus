@@ -75,13 +75,26 @@ def test_SEG_AUT05_token_revocado_tras_logout(token_medico):
 
 @pytest.mark.seguridad
 def test_SEG_AUT06_bloqueo_fuerza_bruta():
+    # Se ataca una cuenta creada para la prueba: si el bloqueo funciona, atacar "admin"
+    # dejaría esa cuenta bloqueada y haría fallar las pruebas de UI que se ejecutan después.
+    victima = unico("qa_brute")
+    clave = "Prueba.Segura123"
+    reg = requests.post(f"{API_URL}/autenticacion/registro",
+                        json={"nombre_usuario": victima, "password": clave,
+                              "correo": f"{victima}@test.cl"}, timeout=T)
+    assert reg.status_code == 201, reg.text
     codigos = []
     for i in range(15):
         r = requests.post(f"{API_URL}/autenticacion/login",
-                          json={"nombre_usuario": "admin", "password": f"intento{i}"}, timeout=T)
+                          json={"nombre_usuario": victima, "password": f"intento{i}"}, timeout=T)
         codigos.append(r.status_code)
     assert 429 in codigos or 423 in codigos, \
         f"15 intentos fallidos sin bloqueo ni limitación (códigos: {sorted(set(codigos))})"
+    # Durante el bloqueo, ni siquiera la clave correcta debe permitir el acceso
+    r = requests.post(f"{API_URL}/autenticacion/login",
+                      json={"nombre_usuario": victima, "password": clave}, timeout=T)
+    assert r.status_code in (429, 423), \
+        f"La cuenta bloqueada aceptó el inicio de sesión (HTTP {r.status_code})"
 
 
 @pytest.mark.seguridad
