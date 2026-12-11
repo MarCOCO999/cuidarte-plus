@@ -75,6 +75,12 @@ Archivo: `qa/tests/test_api_correcciones_eft.py`. Usuarios semilla: `admin`, `me
 
 **Resultado:** EP3 = 11 pasan / 5 fallan · EFT = 16 de 16 pasan (EFT-12 corre con 2 secretos).
 
+> **Nota para la captura de EP3:** en la ejecución completa, EFT-06 aparece como ERROR (401 al iniciar
+> sesión como admin) y no como FAILED. Esto ocurre porque EFT-05 se ejecuta antes y, en EP3, el
+> administrador sí logra borrar su propia cuenta. El error es la consecuencia visible de la vulnerabilidad
+> de EFT-05. Ejecutado por separado sobre una base limpia, EFT-06 falla con "El administrador pudo cambiar
+> su propio rol (HTTP 200)" y el admin queda con rol paciente (ver `evidencia_bd_eft.txt`, sección 6).
+
 > **Para la defensa:** EFT-05 y EFT-06 muestran un riesgo de disponibilidad. En EP3 el único
 > administrador podía borrarse o degradarse a paciente, y el sistema quedaba sin nadie capaz de
 > gestionar usuarios. EFT-12b muestra que el secreto JWT estaba publicado en el repositorio: cualquier
@@ -93,7 +99,7 @@ Archivo: `qa/tests/test_api_correcciones_eft.py`. Usuarios semilla: `admin`, `me
 | Suite EFT nueva (15 casos) | 11 pasan / 5 fallan | 16 de 16 pasan |
 | Contraseñas en BD | Texto plano (`admin`, `medico`, `paciente`) | bcrypt costo 12 (`$2a$12$…`) |
 | Auditoría de consulta de ficha por RUT | No existía | Registro `PACIENTES_CONSULTAR_RUT` |
-| Resultado Jenkins | UNSTABLE | UNSTABLE (build #5; repetir el build con los últimos cambios) |
+| Resultado Jenkins | UNSTABLE | UNSTABLE (build #7: 33 pruebas, 27 pasan / 6 fallan; Gitleaks, ambiente QA y ZAP en verde) |
 | JMeter (6 900 peticiones) | 0% errores | 0,10% errores (tras corregir la regresión de bcrypt) |
 | SonarQube Quality Gate | — (completar con Activity) | Failed: cobertura 0% y duplicación 13.6% (0 issues nuevos) |
 | OWASP ZAP | — (completar con EP3) | 0 FAIL, 10 WARN frontend / 6 WARN API |
