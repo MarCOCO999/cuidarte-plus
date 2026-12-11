@@ -26,6 +26,9 @@ pipeline {
   options {
     timestamps()
     timeout(time: 40, unit: 'MINUTES')
+    // Sin el checkout implícito: falla al no poder borrar los archivos de root
+    // del build anterior. El checkout se hace en la etapa 1, después de limpiar.
+    skipDefaultCheckout(true)
   }
 
   stages {
